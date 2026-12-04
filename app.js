@@ -24159,10 +24159,7 @@ async function saveStudioPushSubscription(
 }
 
 
-async function enableStudioReminders(
-  dayBeforeTime =
-    "09:00"
-) {
+async function ensureStudioPushDevice() {
   if (
     !APP_STATE.user
   ) {
@@ -24245,7 +24242,12 @@ async function enableStudioReminders(
   await saveStudioPushSubscription(
     subscription
   );
+  return subscription;
 
+}
+
+async function enableStudioReminders(dayBeforeTime = "09:00") {
+  await ensureStudioPushDevice();
   const {
     error
   } =
@@ -24481,6 +24483,14 @@ async function openReminderSettings() {
               </p>
             </div>
 
+            <div class="content-panel" style="padding:18px;margin-bottom:16px">
+              <span class="eyebrow">Raven Post</span>
+              <h3 style="margin:4px 0 8px;font-size:1rem">Device notifications</h3>
+              <p class="muted-copy" style="margin:0 0 12px">Register this device and send a real push notification from the Studio server. Calendar reminders can remain off.</p>
+              <button type="button" id="studioTestPushButton" class="primary-button">Enable &amp; send test notification</button>
+              <p id="studioTestPushStatus" role="status" aria-live="polite" class="muted-copy" style="margin:10px 0 0"></p>
+            </div>
+
             <label class="field">
               <span>
                 Reminder time
@@ -24616,6 +24626,29 @@ async function openReminderSettings() {
           }
         }
       );
+
+    $("#studioTestPushButton")?.addEventListener("click", async event => {
+      const button=event.currentTarget;
+      const status=$("#studioTestPushStatus");
+      button.disabled=true;
+      status.textContent="Registering this device...";
+      try {
+        const subscription=await ensureStudioPushDevice();
+        status.textContent="Sending test push from Studio...";
+        const {data,error}=await supabaseClient.functions.invoke("studio-reminders",{body:{action:"test_device",endpoint:subscription.endpoint}});
+        if(error){
+          let message=error.message||"Test delivery failed.";
+          try {const details=await error.context?.json();if(details?.error)message=details.error;} catch {}
+          throw new Error(message);
+        }
+        if(!data?.accepted)throw new Error(data?.error||"Push was not accepted.");
+        status.textContent="Push accepted. Look for the Raven Post notification on this device.";
+        showToast("Test push accepted by the notification service.","success",4200);
+      } catch(error) {
+        status.textContent=error?.message||"Test notification could not be sent.";
+        showToast(status.textContent,"error",7000);
+      } finally {button.disabled=false;}
+    });
 
     $("#disableStudioRemindersButton")
       ?.addEventListener(
