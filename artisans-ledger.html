@@ -61,7 +61,7 @@ footer{font-size:12px;color:var(--muted);padding:0 0 24px}
 
 .topbar nav{display:flex;flex-wrap:wrap;gap:12px}.topbar nav a{font-size:13px}.panel{scroll-margin-top:100px}.order-card{padding:16px;background:#141c16;border:1px solid var(--edge);border-radius:12px}.order-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,1fr);gap:10px;align-items:center;border-top:1px solid var(--edge);padding:12px 0}.line-controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.line-controls select{flex:1;min-width:120px}.line-controls button{flex:1;white-space:nowrap}.form-line{display:grid;grid-template-columns:minmax(160px,2fr) minmax(65px,.5fr) minmax(100px,.75fr) auto;gap:10px;align-items:end;margin:10px 0}.form-line label{margin:0}.form-line input,.form-line select{margin-top:6px}.late{color:var(--warn)}.row-check{display:flex;align-items:center;gap:8px}.row-check input{width:auto}.form-section{margin-top:16px}dialog{color:var(--cream);background:#202720;border:1px solid var(--edge);border-radius:15px;max-width:min(420px,92vw);width:100%;padding:22px}dialog::backdrop{background:#0009}#ledgerTabs{margin:0 0 18px}@media(max-width:640px){.form-line{grid-template-columns:1fr 1fr}.form-line label:first-child{grid-column:1/-1}.form-line button{grid-column:1/-1}.order-line{grid-template-columns:1fr}.wrap{padding:0 14px}#ledgerTabs{grid-template-columns:repeat(3,1fr)}.tab{font-size:12px;padding:9px 5px}.stat{padding:12px}}
 .tracking-panel{margin-top:12px;padding-top:11px;border-top:1px solid var(--edge)}.tracking-control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:7px}.tracking-control label{margin:0}.tracking-control input{width:100%;margin-top:5px}.shipping-details{display:grid;gap:3px;margin-top:9px;padding:10px 12px;border:1px solid var(--edge);border-radius:9px;background:#10171166;font-size:13px}.shipping-details strong{color:var(--gold)}@media(max-width:540px){.tracking-control{grid-template-columns:1fr}.tracking-control button{width:100%}}
-.order-card.order-group{padding:0;overflow:hidden}
+.order-card.order-group{padding:0;overflow:hidden;scroll-margin-top:110px}.order-card.notification-target{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .order-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;cursor:pointer;padding:13px 15px;list-style:none}
 .order-summary::-webkit-details-marker{display:none}
 .order-summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(45deg);margin:0 4px 4px 0}
@@ -104,6 +104,8 @@ const sources={manual:"Manual",jess:"Through Jess",etsy:"Etsy",website:"Website"
 const unfinished=new Set(["ordered","in_progress","cut","stitched"]);
 let db,products=[],orders=[],items=[],busy=false,tab="workbench",editingProduct=null,editingOrder=null;
 const expandedOrders=new Set();
+const notificationOrderRef=(new URLSearchParams(location.search).get("order")||"").trim().slice(0,200);
+let notificationOrderHandled=false;
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 function btn(text,fn,cls="btn alt"){const e=node("button",text,cls);e.type="button";e.addEventListener("click",fn);return e}
 function say(text,type=""){const e=$("status");e.textContent=text;e.className="status"+(type?" "+type:"")}
@@ -123,17 +125,35 @@ function clearForms(){$("orderEditor").hidden=true;$("productEditor").hidden=tru
 async function all(table,orderBy){let out=[];for(let start=0;;start+=500){const {data,error}=await db.from(table).select("*").eq("brand_id",BRAND).order(orderBy).order("id").range(start,start+499);if(error)throw error;out.push(...data);if(data.length<500)return out}}
 async function load(){const {data,error}=await db.auth.getUser();if(error||!data?.user)throw Error("Sign in to Black Stag Marketing Studio, then reopen the ledger.");const brand=await db.from("brands").select("id").eq("id",BRAND).maybeSingle();if(brand.error||!brand.data)throw Error("Lace & Leather owner access is required.");
 const dataSets=await Promise.all([all("artisan_products","sku"),all("artisan_orders","created_at"),all("artisan_order_items","created_at")]);
-[products,orders,items]=dataSets;render();$("workspace").hidden=false;}
+[products,orders,items]=dataSets;render();$("workspace").hidden=false;openNotificationOrder();}
 async function perform(work,message){if(busy)return;busy=true;const controls=[...document.querySelectorAll("#workspace button,#workspace input,#workspace select,#workspace textarea,#refresh")].filter(e=>!e.disabled);controls.forEach(e=>e.disabled=true);say("Working…");try{await work();await load();say(message,"good")}catch(e){say(e?.message||String(e)||"Unable to save changes.","error")}finally{busy=false;controls.forEach(e=>e.disabled=false)}}
 function render(){const live=items.filter(i=>!["fulfilled","cancelled"].includes(i.stage));const making=live.filter(i=>unfinished.has(i.stage));const ready=live.filter(i=>i.stage==="ready");const orderIDs=new Set(live.map(i=>i.order_id));$("openCount").textContent=orderIDs.size;$("makeCount").textContent=making.reduce((a,i)=>a+i.quantity,0);$("readyCount").textContent=ready.reduce((a,i)=>a+i.quantity,0);$("unpaidCount").textContent=orders.filter(o=>orderIDs.has(o.id)&&["unpaid","partial"].includes(o.payment_status)).length;
 renderOrderCards($("makeList"),"open","");renderOrders();renderProducts();}
 function renderOrders(){renderOrderCards($("orderList"),$("orderFilter").value,$("orderSearch").value.trim().toLowerCase());}
+function openNotificationOrder(){
+  if(notificationOrderHandled||!notificationOrderRef)return;
+  notificationOrderHandled=true;
+  const ref=notificationOrderRef.toUpperCase();
+  const order=orders.find(o=>o.source==="website"&&String(o.source_reference||"").toUpperCase()===ref)||orders.find(o=>String(o.order_number||"").toUpperCase()===ref);
+  show("orders");
+  $("orderFilter").value="all";
+  $("orderSearch").value="";
+  if(!order){renderOrders();say("This notification’s order is no longer available in the ledger.");return;}
+  expandedOrders.add("orderList:"+order.id);
+  renderOrders();
+  const target=document.getElementById("ledger-order-"+order.id);
+  if(target){
+    target.open=true;
+    target.classList.add("notification-target");
+    requestAnimationFrame(()=>{target.scrollIntoView({block:"start",behavior:"auto"});});
+  }
+}
 function renderOrderCards(list,filter,search){
 list.replaceChildren();let shown=0;
 for(const o of [...orders].sort((a,b)=>String(a.order_number).localeCompare(String(b.order_number),"en-US",{numeric:true,sensitivity:"base"})||String(a.id).localeCompare(String(b.id)))){
 const lines=openLines(o);const active=lines.some(i=>!["fulfilled","cancelled"].includes(i.stage));if(filter==="open"&&!active||filter==="closed"&&active)continue;
 if(search&&![o.customer_name,o.customer_email,o.order_number,o.source,o.source_reference,o.notes,...lines.map(i=>snapshot(i)+" "+i.sku_snapshot)].join(" ").toLowerCase().includes(search))continue;shown++;
-const shell=node("details",undefined,"order-card order-group");const summary=node("summary",undefined,"order-summary");const head=node("div",undefined,"order-summary-main");
+const shell=node("details",undefined,"order-card order-group");if(list.id==="orderList")shell.id="ledger-order-"+o.id;const summary=node("summary",undefined,"order-summary");const head=node("div",undefined,"order-summary-main");
 const pieces=lines.reduce((sum,i)=>sum+Number(i.quantity||0),0);
 const activePieces=lines.filter(i=>!["fulfilled","cancelled"].includes(i.stage)).reduce((sum,i)=>sum+Number(i.quantity||0),0);
 head.append(node("div",o.order_number,"order-summary-number"),node("div",o.customer_name+(o.source_reference?" · "+o.source_reference:""),"item-meta"));
@@ -164,6 +184,6 @@ $("lineForm").addEventListener("submit",e=>{e.preventDefault();if(busy)return;pe
 $("cancelLine").addEventListener("click",()=>$("lineEditor").close());
 document.querySelectorAll("[data-tab]").forEach(e=>e.addEventListener("click",()=>show(e.dataset.tab)));$("newOrder").addEventListener("click",()=>editOrder());$("addOrder").addEventListener("click",()=>editOrder());$("addProduct").addEventListener("click",()=>editProduct());$("addLine").addEventListener("click",addLine);$("closeOrder").addEventListener("click",clearForms);$("closeProduct").addEventListener("click",clearForms);$("orderFilter").addEventListener("change",renderOrders);$("orderSearch").addEventListener("input",renderOrders);$("refresh").addEventListener("click",()=>perform(async()=>{},"Ledger refreshed."));
 options($("source"),sources,"jess");options($("payment"),payments,"unpaid");show("workbench");
-try{if(!window.supabase||!CONF?.url||!CONF?.publishableKey)throw Error("Studio configuration unavailable.");db=window.supabase.createClient(CONF.url,CONF.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});await load();say("Artisan’s Ledger ready. Private to Lace & Leather Arcane.","good");db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){$("workspace").hidden=true;products=[];orders=[];items=[];expandedOrders.clear();clearForms();$("lineEditor").close();for(const id of ["makeList","orderList","productList"])$(id).replaceChildren();say("Your session has ended. Sign in again.","error");}});}catch(e){say(e?.message||"Unable to open the ledger.","error");}
+try{if(!window.supabase||!CONF?.url||!CONF?.publishableKey)throw Error("Studio configuration unavailable.");db=window.supabase.createClient(CONF.url,CONF.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});await load();if(!notificationOrderRef||orders.some(o=>(o.source==="website"&&String(o.source_reference||"").toUpperCase()===notificationOrderRef.toUpperCase())||String(o.order_number||"").toUpperCase()===notificationOrderRef.toUpperCase()))say("Artisan’s Ledger ready. Private to Lace & Leather Arcane.","good");db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){$("workspace").hidden=true;products=[];orders=[];items=[];expandedOrders.clear();clearForms();$("lineEditor").close();for(const id of ["makeList","orderList","productList"])$(id).replaceChildren();say("Your session has ended. Sign in again.","error");}});}catch(e){say(e?.message||"Unable to open the ledger.","error");}
 })();
 </script></body></html>
