@@ -22228,10 +22228,8 @@ function navigateToView(
 
   renderCurrentView();
 
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth"
-  });
+  const scrollHost = window.matchMedia("(max-width: 959px)").matches ? document.querySelector(".app-main > .content") : document.querySelector(".app-main");
+  (scrollHost || window).scrollTo({top:0,behavior:"smooth"});
 }
 
 
@@ -24005,16 +24003,14 @@ async function registerStudioServiceWorker() {
         .register(
           "./service-worker.js",
           {
-            scope:
-              "./"
+            scope: "./",
+            updateViaCache: "none"
           }
         )
-        .then(
-          () =>
-            navigator
-              .serviceWorker
-              .ready
-        )
+        .then(registration => {
+          registration.update().catch(() => {});
+          return navigator.serviceWorker.ready;
+        })
         .catch(
           error => {
             studioServiceWorkerPromise =
@@ -25909,7 +25905,7 @@ function enablePullToRefresh() {
     event => {
       if (
         refreshing ||
-        window.scrollY > 2 ||
+        (window.matchMedia("(max-width: 959px)").matches ? (document.querySelector(".app-main > .content")?.scrollTop || 0) : (document.querySelector(".app-main")?.scrollTop || window.scrollY)) > 2 ||
         event.touches.length !== 1 ||
         document.querySelector(
           "dialog[open]"
