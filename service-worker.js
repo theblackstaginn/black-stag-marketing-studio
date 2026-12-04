@@ -78,10 +78,26 @@ self.addEventListener("notificationclick", event => {
     } catch {
       target = new URL("./", scope);
     }
+    const ledger = new URL("./artisans-ledger.html",scope);
+    const isOrder = target.pathname===ledger.pathname && !!target.searchParams.get("order");
+    if(isOrder){
+      try{
+        const cache=await caches.open("bsms-raven-navigation-v1");
+        const key=new URL("./__raven_pending_order__",scope).href;
+        await cache.put(key,new Response(JSON.stringify({url:target.href,at:Date.now()}),{headers:{"Content-Type":"application/json"}}));
+      }catch{}
+    }
     const windows = (await self.clients.matchAll({type:"window",includeUncontrolled:true})).filter(client => {
       try {const u=new URL(client.url);return u.origin===scope.origin&&u.pathname.startsWith(scope.pathname);} catch {return false;}
     });
     const exact=windows.find(client=>client.url===target.href);
+    if(isOrder){
+      const candidate=exact||windows.find(client=>client.visibilityState==="visible")||windows[0];
+      if(candidate){
+        try {candidate.postMessage({type:"BSMS_RAVEN_OPEN_ORDER",url:target.href});} catch {}
+        try {await candidate.focus();} catch {}
+      }
+    }
     if(exact){await exact.focus();return;}
     const existing=windows.find(client=>typeof client.navigate==="function");
     if(existing){
