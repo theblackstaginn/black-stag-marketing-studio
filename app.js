@@ -617,13 +617,6 @@ const SOCIAL_PLATFORM_GUIDANCE = {
       "Treat this as marketplace listing copy rather than a social caption. Write a clear, keyword-aware description for the buyer; do not force a social-style character target.",
     hashtags:
       "Do not use social hashtags. Instead provide up to 13 Etsy search tags, each no more than 20 characters."
-  },
-
-  Pinterest: {
-    description:
-      "Write a keyword-rich Pin description up to 800 characters, with the most useful context early.",
-    hashtags:
-      "Hashtags are optional. Prefer natural keywords and relevant topic language; if hashtags add value, keep them minimal."
   }
 };
 
@@ -22370,9 +22363,6 @@ const DEFAULT_STUDIO_SETTINGS = {
     linkedinEnabled:
       false,
 
-    pinterestEnabled:
-      false,
-
     tiktokEnabled:
       false
   },
@@ -23496,20 +23486,6 @@ function openSocialSettings() {
 
             ${settingToggle({
               id:
-                "socialPinterest",
-
-              title:
-                "Pinterest",
-
-              description:
-                "Enable Pinterest as an available publishing destination.",
-
-              checked:
-                settings.pinterestEnabled
-            })}
-
-            ${settingToggle({
-              id:
                 "socialTikTok",
 
               title:
@@ -23610,12 +23586,6 @@ function saveSocialSettings(
     linkedinEnabled:
       Boolean(
         $("#socialLinkedIn")
-          ?.checked
-      ),
-
-    pinterestEnabled:
-      Boolean(
-        $("#socialPinterest")
           ?.checked
       ),
 

@@ -45,20 +45,17 @@
   />
   <style>
     #metaAdsNav[hidden],
-    #pinterestDeskNav[hidden],
     #itchDeskNav[hidden],
     #tumblrDeskNav[hidden],
     #artstationDeskNav[hidden],
     #workshopInventoryNav[hidden]{display:none!important}
     #metaAdsNav,
-    #pinterestDeskNav,
     #itchDeskNav,
     #tumblrDeskNav,
     #artstationDeskNav,
     #workshopInventoryNav{color:inherit}
     #metaAdsMobileCard[hidden],
     #ownerDeskMobileCard[hidden],
-    #pinterestDeskMobileCard[hidden],
     #itchDeskMobileCard[hidden],
     #tumblrDeskMobileCard[hidden],
     #artstationDeskMobileCard[hidden],
@@ -389,18 +386,6 @@
           <span>Meta Ads</span>
         </a>
 
-              <a id="pinterestDeskNav" href="./pinterest-desk.html"
-           class="nav-button pinterest-shortcut" hidden
-           style="text-decoration:none">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"></path>
-              <path d="M9 17l2-9c2-2 6-1 6 2 0 3-4 4-6 2"></path>
-            </svg>
-          </span>
-          <span>Pinterest Desk</span>
-        </a>
-
         <a id="itchDeskNav" href="./itch-desk.html"
            class="nav-button itch-shortcut" hidden
            style="text-decoration:none">
@@ -692,16 +677,6 @@
               <p>Manage Stripe website orders, payment status, fulfillment, and Etsy performance from one place.</p>
             </div>
             <a class="lace-studio-open" href="./etsy-dashboard.html">Open Owner Console ↗</a>
-          </section>
-
-          <!-- LACE & LEATHER PINTEREST SHORTCUT -->
-          <section id="pinterestDeskMobileCard" class="lace-studio-banner" hidden aria-label="Lace and Leather Pinterest tools">
-            <div>
-              <span class="eyebrow">Lace &amp; Leather · Pinterest</span>
-              <strong>Pinterest Growth Desk</strong>
-              <p>Track outbound traffic, review Pin drafts, and reach your Etsy marketing workflow.</p>
-            </div>
-            <a class="lace-studio-open" href="./pinterest-desk.html">Open Pinterest Desk ↗</a>
           </section>
 
           <!-- LACE & LEATHER ITCH.IO SHORTCUT -->
@@ -1983,7 +1958,6 @@
           <option value="Instagram">Instagram</option>
           <option value="TikTok">TikTok</option>
           <option value="Etsy">Etsy</option>
-          <option value="Pinterest">Pinterest</option>
           <option value="Tumblr">Tumblr</option>
           <option value="ArtStation">ArtStation</option>
         </select>
@@ -2124,7 +2098,7 @@
     Black Stag Marketing Studio application.
   -->
   <script src="raven-navigation.js?v=1"></script>
-  <script src="app.js?v=31"></script>
+  <script src="app.js?v=32"></script>
   <script src="studio-ember-attachments.js?v=2"></script>
   <script src="studio-power-tools.js?v=11"></script>
 
@@ -2137,7 +2111,7 @@
       let selected=null;
       try{selected=window.localStorage.getItem("blackStagMarketingStudio.activeBrand")}catch{}
       const active=selected===brandId;
-      const ids=["pinterestDeskNav","itchDeskNav","workshopInventoryNav","ownerDeskMobileCard","pinterestDeskMobileCard","itchDeskMobileCard","workshopInventoryMobileCard"];
+      const ids=["itchDeskNav","workshopInventoryNav","ownerDeskMobileCard","itchDeskMobileCard","workshopInventoryMobileCard"];
       // Temporarily hide these desks from both desktop and mobile navigation.
       for(const id of ["tumblrDeskNav","artstationDeskNav","tumblrDeskMobileCard","artstationDeskMobileCard"]){
         const el=document.getElementById(id);
