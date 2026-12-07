@@ -150,7 +150,72 @@ async function snapshot(db:ReturnType<typeof admin>){
   if(error)throw Error("snapshot_unavailable");
   return data;
 }
-async function sync(){
+async function authorizeSchedule(req:Request){
+  const token=req.headers.get("x-etsy-sync-token")||"";
+  if(req.headers.has("origin")||!/^[a-f0-9]{64}$/.test(token))throw Error("not_authorized");
+  const {data,error}=await admin().from("etsy_sales_sync_control").select("token_sha256").eq("id","lace-leather").single();
+  if(error||!data)throw Error("not_authorized");
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,"0")).join("");
+  let diff=0;
+  const expected=String(data.token_sha256);
+  if(expected.length!==digest.length)throw Error("not_authorized");
+  for(let i=0;i<digest.length;i++)diff|=digest.charCodeAt(i)^expected.charCodeAt(i);
+  if(diff!==0)throw Error("not_authorized");
+}
+
+async function withSyncLease(salesOnly:boolean){
+  const db=admin(),lease=crypto.randomUUID(),now=new Date();
+  const {data,error}=await db.from("etsy_sales_sync_control").update({lease_id:lease,lease_until:new Date(now.getTime()+240000).toISOString()}).eq("id","lace-leather").lt("lease_until",now.toISOString()).select("id").maybeSingle();
+  if(error)throw Error("sync_lock_unavailable");
+  if(!data)throw Error("sync_already_running");
+  try{return await sync(salesOnly);}
+  finally {
+    const release=await db.from("etsy_sales_sync_control").update({lease_id:null,lease_until:new Date().toISOString()}).eq("id","lace-leather").eq("lease_id",lease);
+    if(release.error)console.error("Etsy sync lease release failed");
+  }
+}
+const PHYSICAL_SKUS:Record<string,string>={"4631988588":"LA-01","4631395696":"FOX-01","4630432571":"CP-01","4630445378":"BH-01","4630438371":"OW-01","4630658274":"HOW-01"};
+const MUSHROOM_SKUS:Record<string,string>={"magpie":"MK-01","magpie inkcap":"MK-01","amanita":"MK-02","deathcap":"MK-03","verdigris":"MK-04","bolete":"MK-05","webcap":"MK-06"};
+function physicalSku(t:any){
+  const listing=String(t.listing_id||"");
+  if(listing==="4630144580"){
+    const options=Array.isArray(t.variations)?t.variations:[];
+    return options.map((v:any)=>MUSHROOM_SKUS[String(v.formatted_value||"").trim().toLowerCase()]).find(Boolean)||null;
+  }
+  return PHYSICAL_SKUS[listing]||null;
+}
+async function importWorkshop(db:ReturnType<typeof admin>,get:(path:string)=>Promise<any>,shopId:string,receipts:any[]){
+  let inserted=0,existing=0,skipped=0;
+  for(const r of receipts){
+    try {
+      const ref=String(r.receipt_id||"");
+      if(!/^\d{1,20}$/.test(ref))throw Error("receipt");
+      let tx=Array.isArray(r.transactions)?r.transactions:[];
+      if(!tx.length){
+        const response=await get("/shops/"+shopId+"/receipts/"+ref+"/transactions?limit=100");
+        tx=Array.isArray(response.results)?response.results:[];
+        if(!tx.length||Number(response.count)>tx.length)throw Error("transactions");
+      }
+      const physical=tx.filter((t:any)=>t.is_digital!==true);
+      if(!physical.length)continue;
+      const mapped=physical.map((t:any)=>{
+        const sku=physicalSku(t),price=money(t.price),quantity=Number(t.quantity);
+        if(!sku||!price||price.currency!=="USD"||!Number.isInteger(quantity)||quantity<1||quantity>10000)throw Error("mapping");
+        return {sku,quantity,price:price.amount};
+      });
+      const created=Number(r.created_timestamp??r.create_timestamp);
+      if(!Number.isFinite(created)||created<=0)throw Error("created");
+      const dates=physical.map((t:any)=>Number(t.expected_ship_date)).filter((v:number)=>Number.isFinite(v)&&v>0);
+      const shipping=money(r.total_shipping_cost);
+      if(shipping&&shipping.currency!=="USD")throw Error("currency");
+      const {data,error}=await db.rpc("etsy_import_artisan_receipt",{p_receipt:{reference:ref,customer:String(r.name||"Etsy customer"),created,ship_by:dates.length?Math.min(...dates):null,shipping:shipping?.amount??0,shipped:r.is_shipped===true,items:mapped}});
+      if(error)throw Error("import");
+      if(data==="inserted")inserted++;else existing++;
+    }catch{skipped++;}
+  }
+  return {inserted,existing,skipped};
+}
+async function sync(salesOnly=false){
   const db=admin(),cfg=credentials();
   const connection=await loadConnection(db);
   const old=await snapshot(db);
@@ -181,7 +246,7 @@ async function sync(){
   let sales=old?.sales_30d||null;
   const warnings:string[]=[];
   let successes=0;
-  try{
+  if(!salesOnly)try{
     let raw:any[]=[];let expected=0;
     for(let offset=0;offset<400;offset+=100){
       const batch=await get("/shops/"+shopId+"/listings?state=active&limit=100&offset="+offset);
@@ -218,8 +283,28 @@ async function sync(){
       if(currency&&currency!==sub.currency){mixed=true;continue;}
       currency=sub.currency;known++;cents+=Math.round(sub.amount*100);
     }
+    // Catch open orders older than the reporting window as well.
+    let openComplete=true;
+    const workshop=new Map<string,any>(valid.map(r=>[String(r.receipt_id),r]));
+    try {
+      let openCount=0,openExpected=0;
+      for(let offset=0;offset<300;offset+=100){
+        const batch=await get("/shops/"+shopId+"/receipts?was_paid=true&was_canceled=false&was_shipped=false&limit=100&offset="+offset);
+        const entries=Array.isArray(batch.results)?batch.results:[];
+        openExpected=Number.isFinite(batch.count)?batch.count:entries.length;
+        openCount+=entries.length;
+        for(const r of entries)if(r.is_paid!==false&&r.was_paid!==false&&!["canceled","fully_refunded"].includes(String(r.status||"").toLowerCase()))workshop.set(String(r.receipt_id),r);
+        if(!entries.length||openCount>=openExpected||entries.length<100)break;
+      }
+      openComplete=openCount>=openExpected;
+    }catch{openComplete=false;}
+    const imported=await importWorkshop(db,get,shopId,Array.from(workshop.values()));
+    if(imported.skipped)warnings.push(imported.skipped+" Etsy receipt(s) need manual workshop mapping or import review.");
+    if(!openComplete)warnings.push("Older open Etsy orders could not all be checked.");
     sales={
       period_days:30,paid_orders:valid.length,
+      sales_verified_at:new Date().toISOString(),
+      workshop_import:{...imported,open_complete:openComplete},
       subtotal_amount:mixed||known!==valid.length?null:Math.round(cents)/100,
       currency:currency||null,
       orders_with_subtotals:known,
@@ -232,12 +317,13 @@ async function sync(){
   }catch(e){
     const reason=e instanceof Error?e.message:"unavailable";
     warnings.push("Sales could not be refreshed ("+reason+").");
+    if(salesOnly)throw Error(reason);
   }
   if(!successes)throw Error("etsy_data_unavailable");
   const payload={
     brand_id:BRAND,shop_id:shopId,shop_name:connection.shop_name,
     listings_total:listingsTotal,listings,listings_complete:listingsComplete,
-    sales_30d:sales,warnings,synced_at:new Date().toISOString()
+    sales_30d:sales,warnings,synced_at:salesOnly?(old?.synced_at||new Date().toISOString()):new Date().toISOString()
   };
   const {error}=await db.from("etsy_shop_snapshots").upsert(payload,{onConflict:"brand_id"});
   if(error)throw Error("snapshot_storage_failed");
@@ -248,22 +334,27 @@ Deno.serve(async(req)=>{
   if(req.method!=="POST")return answer(req,{error:"method_not_allowed"},405);
   if(req.headers.get("origin")&&req.headers.get("origin")!==ORIGIN)return answer(req,{error:"origin_denied"},403);
   try{
-    await authorize(req);
     const input=await req.json().catch(()=>({}));
+    if(input.action==="scheduled_sync"){
+      await authorizeSchedule(req);
+      const data=await withSyncLease(true);
+      return answer(req,{ok:true,sales_verified_at:data.sales_30d?.sales_verified_at,workshop_import:data.sales_30d?.workshop_import,paid_orders:data.sales_30d?.paid_orders});
+    }
+    await authorize(req);
     if(input.action==="cached"){
       const data=await snapshot(admin());
       return answer(req,{connected:true,snapshot:data});
     }
     if(input.action==="sync"){
-      const data=await sync();
+      const data=await withSyncLease(false);
       return answer(req,{connected:true,snapshot:data});
     }
     return answer(req,{error:"invalid_action"},400);
   }catch(e){
     const msg=e instanceof Error?e.message:"unknown";
-    const known=["not_authorized","shop_not_connected","shop_identity_mismatch","shop_reauthorization_required","bridge_configuration_missing","etsy_refresh_unavailable","credential_renewal_storage_failed","etsy_data_unavailable","snapshot_unavailable","snapshot_storage_failed"];
+    const known=["not_authorized","shop_not_connected","shop_identity_mismatch","shop_reauthorization_required","bridge_configuration_missing","etsy_refresh_unavailable","credential_renewal_storage_failed","etsy_data_unavailable","snapshot_unavailable","snapshot_storage_failed","sync_lock_unavailable","sync_already_running"];
     const error=known.includes(msg)?msg:msg.startsWith("etsy_http_")?msg:"server_unavailable";
     if(error==="server_unavailable")console.error("Etsy read-only sync internal error");
-    return answer(req,{error},error==="not_authorized"?403:error==="shop_not_connected"?404:502);
+    return answer(req,{error},error==="not_authorized"?403:error==="shop_not_connected"?404:error==="sync_already_running"?409:502);
   }
 });
