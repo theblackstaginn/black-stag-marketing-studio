@@ -209,9 +209,9 @@ async function importWorkshop(db:ReturnType<typeof admin>,get:(path:string)=>Pro
       const shipping=money(r.total_shipping_cost);
       if(shipping&&shipping.currency!=="USD")throw Error("currency");
       const {data,error}=await db.rpc("etsy_import_artisan_receipt",{p_receipt:{reference:ref,customer:String(r.name||"Etsy customer"),created,ship_by:dates.length?Math.min(...dates):null,shipping:shipping?.amount??0,shipped:r.is_shipped===true,items:mapped}});
-      if(error)throw Error("import");
+      if(error)throw Error("import_"+String(error.code||"unknown"));
       if(data==="inserted")inserted++;else existing++;
-    }catch{skipped++;}
+    }catch(e){skipped++;const reason=e instanceof Error?e.message:"unknown";console.error("Etsy workshop import skipped: "+(/^(receipt|transactions|mapping|created|currency|import_[A-Z0-9]+|etsy_http_[0-9]+)$/.test(reason)?reason:"unexpected"));}
   }
   return {inserted,existing,skipped};
 }
