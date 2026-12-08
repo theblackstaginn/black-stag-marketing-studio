@@ -29,7 +29,7 @@
   <main class="forge-main">
     <section class="forge-hero">
       <div>
-        <span class="eyebrow">Campaign Forge · v1</span>
+        <span class="eyebrow">Campaign Forge · v2</span>
         <h1>Turn an offer into a campaign.</h1>
         <p>
           Give the Forge a brand, destination, goal, and offer. Ember reads the live Brand Brain,
@@ -67,10 +67,15 @@
           </div>
 
           <div class="field">
+            <button id="productPreset" type="button" class="secondary">Use product sales preset</button>
+            <small>Choose a verified product URL, then prepare five distinct paid-ad and organic creative drafts for Facebook, Instagram, and TikTok. Nothing launches automatically.</small>
+          </div>
+
+          <div class="field">
             <label for="landingUrl">Landing page or product URL <span>optional</span></label>
             <input id="landingUrl" name="landingUrl" inputmode="url" autocomplete="url"
                    placeholder="https://example.com/offer">
-            <small>Ember can inspect a public page and compare it with the Brand Brain.</small>
+            <small>Ember checks public product facts against the Brand Brain; conflicting prices or availability must be resolved before launch.</small>
           </div>
 
           <div class="field">
@@ -111,6 +116,7 @@
             <div class="channel-grid">
               <label><input type="checkbox" name="channels" value="Facebook" checked> <span>Facebook</span></label>
               <label><input type="checkbox" name="channels" value="Instagram" checked> <span>Instagram</span></label>
+              <label><input type="checkbox" name="channels" value="TikTok"> <span>TikTok</span></label>
               <label><input type="checkbox" name="channels" value="Email"> <span>Email</span></label>
               <label><input type="checkbox" name="channels" value="Website"> <span>Website</span></label>
               <label><input type="checkbox" name="channels" value="Etsy"> <span>Etsy</span></label>
@@ -164,7 +170,7 @@
             <li><strong>Read the Brand Brain.</strong><span>Identity, voice, facts, rules, audience, products, and learned feedback.</span></li>
             <li><strong>Check existing campaigns.</strong><span>Avoid accidental duplicates and preserve what is already working.</span></li>
             <li><strong>Inspect the destination.</strong><span>When you provide a public URL, Ember checks the actual offer page.</span></li>
-            <li><strong>Generate the package.</strong><span>5 hooks, 3 campaign concepts, copy, CTA, audience direction, and creative brief.</span></li>
+            <li><strong>Generate the package.</strong><span>5 hooks, 3 campaign concepts, placement-specific copy, visual or video production briefs, CTA, and a measurement plan.</span></li>
             <li><strong>Write it home.</strong><span>One draft campaign plus your selected number of draft content items are saved in BSMS.</span></li>
           </ol>
         </div>
@@ -213,6 +219,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js?v=3"></script>
-  <script src="campaign-forge.js?v=1"></script>
+  <script src="campaign-forge.js?v=2"></script>
 </body>
 </html>
