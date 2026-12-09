@@ -67,12 +67,12 @@
           </div>
 
           <div class="field">
-            <button id="productPreset" type="button" class="secondary">Use product sales preset</button>
+            <button id="productPreset" type="button" class="secondary" aria-pressed="false" disabled>Use product sales preset</button>
             <small>Choose a verified product URL, then prepare five distinct paid-ad and organic creative drafts for Facebook, Instagram, and TikTok. Nothing launches automatically.</small>
           </div>
 
           <div class="field">
-            <label for="landingUrl">Landing page or product URL <span>optional</span></label>
+            <label for="landingUrl">Landing page or product URL <span id="urlRequirement">optional</span></label>
             <input id="landingUrl" name="landingUrl" inputmode="url" autocomplete="url"
                    placeholder="https://example.com/offer">
             <small>Ember checks public product facts against the Brand Brain; conflicting prices or availability must be resolved before launch.</small>
@@ -219,6 +219,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js?v=3"></script>
-  <script src="campaign-forge.js?v=2"></script>
+  <script src="campaign-forge.js?v=3"></script>
 </body>
 </html>

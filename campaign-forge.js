@@ -10,6 +10,7 @@
     form: document.getElementById("forgeForm"),
     brand: document.getElementById("brand"),
     landingUrl: document.getElementById("landingUrl"),
+    urlRequirement: document.getElementById("urlRequirement"),
     offer: document.getElementById("offer"),
     goal: document.getElementById("goal"),
     angle: document.getElementById("angle"),
@@ -88,10 +89,12 @@
   function normalizeUrl(raw) {
     const text = String(raw || "").trim();
     if (!text) return "";
+    if (/\s|\\/.test(text) || /^[/?#]/.test(text)) return "";
     const candidate = /^[a-z]+:\/\//i.test(text) ? text : "https://" + text;
     try {
       const url = new URL(candidate);
       if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+      if (!url.hostname.includes(".") || url.username || url.password) return "";
       return url.href;
     } catch {
       return "";
@@ -106,12 +109,14 @@
 
   function setBusy(value) {
     state.busy = Boolean(value);
-    els.forgeButton.disabled = state.busy || !state.brand;
+    els.forgeButton.disabled = state.busy || !state.brand || Boolean(state.runId);
+    els.newButton.disabled = state.busy;
+    els.clearButton.disabled = state.busy;
     els.shareButton.disabled = state.busy || !state.handoff;
     els.copyButton.disabled = state.busy || !state.handoff;
     els.checkButton.disabled = state.busy || !state.runId;
     els.brand.disabled = state.busy || state.brands.length === 0;
-    els.productPreset.disabled = state.busy || !state.brand;
+    els.productPreset.disabled = els.forgeButton.disabled;
   }
 
   function openStudioView(view) {
@@ -150,9 +155,6 @@
     if (!state.brand || state.brand.id !== brandId) return;
 
     state.contextCounts = { audiences, facts, rules, products, feedback, campaigns };
-    els.brainBadge.textContent = "Live";
-    els.brainBadge.className = "pill";
-
     const chips = [
       ["Audiences", audiences],
       ["Facts", facts],
@@ -162,8 +164,13 @@
       ["Campaigns", campaigns]
     ].filter(([, value]) => value !== null);
 
+    const complete = Object.values(state.contextCounts).every(value => value !== null);
+    els.brainBadge.textContent = complete ? "Live" : "Partial";
+    if (!chips.length) els.brainBadge.textContent = "Unavailable";
+    els.brainBadge.className = complete ? "pill" : "pill muted";
+    const message = complete ? "Ember will read the full Brand Brain at forge time." : "Some Brand Brain counts could not be read. Ember must verify the source records at forge time.";
     els.brainSummary.innerHTML =
-      "<p><strong>" + escapeHtml(brandName(state.brand)) + "</strong> is connected. Ember will still read the full Brand Brain at forge time, not just this summary.</p>" +
+      "<p><strong>" + escapeHtml(brandName(state.brand)) + "</strong> · " + message + "</p>" +
       "<div class='brain-facts'>" +
       chips.map(([label, value]) => "<span>" + escapeHtml(label) + " · " + value + "</span>").join("") +
       "</div>";
@@ -238,6 +245,7 @@
     state.brand = state.brands.find(brand => brand.id === els.brand.value) || null;
     if (!state.brand) return;
     setStored(STORAGE_ACTIVE_BRAND, state.brand.id);
+    clearForm();
     restoreRunForBrand();
     setBusy(false);
     say("Working brand changed to " + brandName(state.brand) + ".", "info");
@@ -249,7 +257,7 @@
       ? "Public destination to inspect: " + inputs.url + "\n"
       : "No destination URL was supplied. Use the live Brand Brain and the offer/context below.\n";
 
-    const productSales = inputs.goal === "sales" && Boolean(inputs.url);
+    const productSales = inputs.productSales;
     return [
       "CAMPAIGN FORGE V2",
       "",
@@ -324,7 +332,7 @@
 
   async function prepareForge(event) {
     event.preventDefault();
-    if (!state.brand || state.busy) return;
+    if (!state.brand || state.busy || state.runId) return;
 
     const urlRaw = els.landingUrl.value.trim();
     const url = normalizeUrl(urlRaw);
@@ -350,6 +358,7 @@
     const inputs = {
       brandId: state.brand.id,
       brandName: brandName(state.brand),
+      productSales: els.landingUrl.required,
       url,
       offer,
       goal: els.goal.value,
@@ -434,8 +443,6 @@
       els.checkButton.hidden = false;
       say("Forge prepared. Send it to ChatGPT, then come back here to check the result.", "ok");
     } catch (error) {
-      state.handoff = "";
-      state.runId = null;
       say(error?.message || "Campaign Forge could not prepare the handoff.", "error");
     } finally {
       setBusy(false);
@@ -537,7 +544,14 @@
     els.offer.focus();
   }
 
+  function setProductMode(enabled) {
+    els.landingUrl.required = enabled;
+    els.productPreset.setAttribute("aria-pressed", String(enabled));
+    els.urlRequirement.textContent = enabled ? "required for product sales" : "optional";
+  }
+
   function clearForm() {
+    setProductMode(false);
     els.landingUrl.value = "";
     els.offer.value = "";
     els.notes.value = "";
@@ -547,11 +561,12 @@
     document.querySelectorAll('input[name="channels"]').forEach(input => {
       input.checked = input.value === "Facebook" || input.value === "Instagram";
     });
-    say("Forge inputs cleared.", "info");
+    say(state.runId ? "Inputs cleared. Use Start new forge to prepare a separate request." : "Forge inputs cleared.", "info");
   }
 
   els.productPreset.addEventListener("click", () => {
     if (state.busy || !state.brand) return;
+    setProductMode(true);
     els.goal.value = "sales";
     els.angle.value = "balanced";
     els.draftCount.value = "5";
@@ -561,6 +576,10 @@
     });
     say("Product sales preset ready. Enter the exact public product URL and review the inputs before preparing draft-only campaigns.", "info");
     els.landingUrl.focus();
+  });
+
+  els.goal.addEventListener("change", () => {
+    if (els.goal.value !== "sales") setProductMode(false);
   });
 
   els.form.addEventListener("submit", prepareForge);
