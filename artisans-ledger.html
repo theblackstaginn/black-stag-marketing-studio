@@ -84,7 +84,7 @@ footer{font-size:12px;color:var(--muted);padding:0 0 24px}
 <section class="panel" id="orders" hidden><div class="topline"><h2>Order ledger</h2><button class="btn" id="addOrder" type="button">+ Add order</button></div>
 <section class="panel" id="orderEditor" hidden><div class="topline"><h3 id="orderHeading">New artisan order</h3><button class="btn alt" id="closeOrder" type="button">Close</button></div><form id="orderForm"><div class="form-grid">
 <label class="wide">Customer name / identifier<input id="customer" required maxlength="180" autocomplete="off"></label><label>Source<select id="source"></select></label>
-<label>External reference (optional)<input id="reference" maxlength="200" placeholder="Etsy receipt or order number"></label><label>Payment status<select id="payment"></select></label><label>Promised completion / delivery date<input id="due" type="date"></label>
+<label>External reference (optional)<input id="reference" maxlength="200" placeholder="Marketplace receipt or order number"></label><label>Payment status<select id="payment"></select></label><label>Promised completion / delivery date<input id="due" type="date"></label>
 <label class="full">Notes<textarea id="notes" maxlength="5000" placeholder="Color requests, delivery arrangements, or other details"></textarea></label></div>
 <div id="newLines" class="form-section"><h3>Products</h3><div id="orderLines"></div><button class="btn alt" id="addLine" type="button">+ Another product</button></div><div class="form-actions"><button class="btn" type="submit">Save order</button></div></form></section>
 <div class="tools"><div class="field"><label for="orderSearch">Find order</label><input id="orderSearch" type="search" placeholder="Customer, order number, SKU"></div><div><label for="orderFilter">Show</label><select id="orderFilter"><option value="open">Open orders</option><option value="all">All orders</option><option value="closed">Fulfilled / cancelled</option></select></div></div><div id="orderList" class="list"></div></section>
@@ -100,7 +100,7 @@ const CONF=window.BLACK_STAG_CONFIG?.supabase;
 const $=id=>document.getElementById(id);
 const stages={ordered:"Ordered",in_progress:"In progress",cut:"Cut",stitched:"Stitched",ready:"Ready",fulfilled:"Fulfilled",cancelled:"Cancelled"};
 const payments={unpaid:"Unpaid",partial:"Partially paid",paid:"Paid",refunded:"Refunded"};
-const sources={manual:"Manual",jess:"Through Jess",etsy:"Etsy",website:"Website",market:"Market / in person"};
+const sources={manual:"Manual",jess:"Through Jess",etsy:"Etsy",tiktok:"TikTok Shop",website:"Website",market:"Market / in person"};
 const unfinished=new Set(["ordered","in_progress","cut","stitched"]);
 let db,products=[],orders=[],items=[],busy=false,tab="workbench",editingProduct=null,editingOrder=null;
 const expandedOrders=new Set();
