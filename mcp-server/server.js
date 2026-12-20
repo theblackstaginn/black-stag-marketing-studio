@@ -327,6 +327,128 @@ function isAllowedExternalAssetHost(hostname) {
 }
 
 
+
+/* Document uploads are separate from the generated-image workflow. */
+const DOCUMENT_MIMES = new Map([
+  ["application/pdf", "pdf"],
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
+  ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"],
+  ["application/vnd.oasis.opendocument.text", "odt"],
+  ["application/vnd.oasis.opendocument.spreadsheet", "ods"],
+  ["application/vnd.oasis.opendocument.presentation", "odp"],
+  ["application/rtf", "rtf"],
+  ["text/rtf", "rtf"],
+  ["text/plain", "txt"],
+  ["text/csv", "csv"],
+  ["text/markdown", "md"]
+]);
+const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+
+function validateDocumentDownloadURL(value) {
+  const u = new URL(value);
+  const host = u.hostname.toLowerCase();
+  // Restrict host-supplied file URLs and each redirect to OpenAI file storage.
+  const allowed = host === "oaiusercontent.com" ||
+    host.endsWith(".oaiusercontent.com") ||
+    /^(?:oaisdmntpr|oaisdsorpr)[a-z0-9-]*\.blob\.core\.windows\.net$/.test(host) ||
+    /^(?:oaisdmntpr|oaisdsorpr)[a-z0-9-]*\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(host);
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !allowed) {
+    throw new Error("Unsupported ChatGPT file download host. Select the file again through ChatGPT.");
+  }
+  return u;
+}
+
+function documentMime(file, header) {
+  const normalize = (v) => String(v || "").split(";")[0].trim().toLowerCase();
+  const declared = normalize(file.mime_type);
+  const served = normalize(header);
+  const generic = (v) => !v || v === "application/octet-stream" || v === "binary/octet-stream";
+  const equivalent = (a, b) => a === b ||
+    (DOCUMENT_MIMES.has(a) && DOCUMENT_MIMES.has(b) &&
+      DOCUMENT_MIMES.get(a) === DOCUMENT_MIMES.get(b));
+  let mime = !generic(declared) ? declared : (!generic(served) ? served : "");
+  const ext = String(file.file_name || "").split(".").pop().toLowerCase();
+  if (!mime) mime = [...DOCUMENT_MIMES].find(([, e]) => e === ext)?.[0];
+  if (!DOCUMENT_MIMES.has(mime)) throw new Error("Unsupported document format.");
+  if (!generic(declared) && !generic(served) && !equivalent(declared, served)) {
+    // Storage services sometimes serve CSV/Markdown as plain text.
+    if (!(served === "text/plain" && ["text/csv", "text/markdown"].includes(declared))) {
+      throw new Error("Document MIME type does not match the downloaded file.");
+    }
+  }
+  if (file.file_name && ext !== DOCUMENT_MIMES.get(mime)) {
+    throw new Error("Document filename extension does not match its MIME type.");
+  }
+  return mime;
+}
+
+function validateDocumentBytes(bytes, mime) {
+  const ext = DOCUMENT_MIMES.get(mime);
+  if (!bytes.length) throw new Error("The document is empty.");
+  if (ext === "pdf") {
+    if (!bytes.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new Error("Invalid PDF header.");
+  } else if (["docx", "xlsx", "pptx", "odt", "ods", "odp"].includes(ext)) {
+    if (bytes.length < 4 || bytes.readUInt32LE(0) !== 0x04034b50) {
+      throw new Error("Invalid Office or OpenDocument archive header.");
+    }
+  } else if (ext === "rtf") {
+    if (!bytes.subarray(0, 6).toString("ascii").startsWith("{\\rtf")) throw new Error("Invalid RTF header.");
+  } else {
+    try {
+      if (bytes.includes(0)) throw new Error("Binary content");
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error("Text documents must contain valid UTF-8 text.");
+    }
+  }
+}
+
+async function downloadVaultDocument(file, fetchImpl = mediaFetch) {
+  if (!file.file_id) throw new Error("A ChatGPT file reference is required.");
+  let url = validateDocumentDownloadURL(file.download_url);
+  let response;
+  const signal = AbortSignal.timeout(30000);
+  for (let i = 0; i <= 3; i++) {
+    response = await fetchImpl(url, { redirect: "manual", signal });
+    if (![301, 302, 303, 307, 308].includes(response.status)) break;
+    const location = response.headers.get("location");
+    await response.body?.cancel();
+    if (!location || i === 3) throw new Error("Too many file download redirects.");
+    url = validateDocumentDownloadURL(new URL(location, url));
+  }
+  if (!response.ok || !response.body) throw new Error("The temporary ChatGPT file could not be downloaded.");
+  let mime;
+  try {
+    mime = documentMime(file, response.headers.get("content-type"));
+    const length = Number(response.headers.get("content-length"));
+    if (length > MAX_DOCUMENT_BYTES) throw new Error("The document exceeds the 25 MB Asset Vault limit.");
+  } catch (e) {
+    await response.body.cancel();
+    throw e;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_DOCUMENT_BYTES) throw new Error("The document exceeds the 25 MB Asset Vault limit.");
+      chunks.push(Buffer.from(value));
+    }
+  } catch (e) {
+    await reader.cancel().catch(() => {});
+    throw e;
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, size);
+  validateDocumentBytes(bytes, mime);
+  return { bytes, mime, extension: DOCUMENT_MIMES.get(mime) };
+}
+
 const STUDIO_UI_URI =
   "ui://black-stag/marketing-studio.html";
 
@@ -2507,6 +2629,99 @@ function buildServer(supabase, authenticatedUser) {
     }
   );
 
+
+
+  /* --------------------------------------
+     UPLOAD PRIVATE DOCUMENT
+     -------------------------------------- */
+
+  server.registerTool(
+    "upload_document",
+    {
+      title: "Upload Private Document",
+      description: "Upload an actual PDF, Word, Excel, PowerPoint, OpenDocument, RTF, or UTF-8 text/CSV/Markdown file from ChatGPT directly to a selected brand's private Asset Vault folder. Does not publish, attach to marketing content, or grant AI or marketing approval. Requires the exact destination folder ID.",
+      inputSchema: {
+        brand_id: z.string().uuid(),
+        folder_id: z.string().uuid(),
+        name: z.string().trim().min(1).max(180),
+        description: z.string().max(2000).nullable().optional(),
+        tags: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+        file: OpenAIFileSchema
+      },
+      securitySchemes: [{ type: "oauth2", scopes: [] }],
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true
+      },
+      _meta: {
+        "openai/fileParams": ["file"],
+        "openai/toolInvocation/invoking": "Uploading private document to the Asset Vault…",
+        "openai/toolInvocation/invoked": "Document upload finished"
+      }
+    },
+    async ({ brand_id, folder_id, name, description, tags, file }) => {
+      const user = authenticatedUser;
+      if (!user?.id) throw new Error("The signed-in Studio user could not be resolved.");
+      const brand = await select("brands", supabase.from("brands")
+        .select("id").eq("id", brand_id).eq("active", true).single());
+      if (!brand?.id) throw new Error("Brand not found.");
+      const folder = await select("asset_folders", supabase.from("asset_folders")
+        .select("id,brand_id,name").eq("id", folder_id).eq("brand_id", brand_id).single());
+      if (!folder?.id || folder.brand_id !== brand_id) {
+        throw new Error("The selected folder does not belong to this brand.");
+      }
+
+      const { bytes, mime, extension } = await downloadVaultDocument(file);
+      const originalBase = (file.file_name || name).replace(/\.[^.]+$/, "");
+      const filename = safeFileBase(originalBase) + "-" + crypto.randomUUID() + "." + extension;
+      const storagePath = user.id + "/" + brand_id + "/" + filename;
+      const bucket = supabase.storage.from("brand-assets");
+      const { error: uploadError } = await bucket.upload(storagePath, bytes, {
+        contentType: mime,
+        cacheControl: "3600",
+        upsert: false
+      });
+      if (uploadError) throw new Error("Private document upload failed: " + uploadError.message);
+
+      let asset;
+      try {
+        const { data, error } = await supabase.from("assets").insert({
+          brand_id, folder_id, name,
+          asset_type: "document",
+          description: description ?? null,
+          storage_bucket: "brand-assets",
+          storage_path: storagePath,
+          external_url: null,
+          mime_type: mime,
+          tags: [...new Set(["document", "chatgpt", "private", ...(tags || [])])],
+          approved_for_ai: false,
+          approved_for_marketing: false,
+          active: true
+        }).select().single();
+        if (error) throw Object.assign(new Error("Document record failed: " + error.message), { code: error.code });
+        asset = data;
+      } catch (error) {
+        // An ambiguous failed insert may have committed. Check before cleanup.
+        const { data: existing, error: lookupError } = await supabase.from("assets")
+          .select("*").eq("brand_id", brand_id).eq("storage_path", storagePath).maybeSingle();
+        if (existing) asset = existing;
+        else if (!lookupError && error.code && /^23/.test(error.code)) {
+          const { error: cleanupError } = await bucket.remove([storagePath]);
+          if (cleanupError) throw new Error("Document record could not be verified; orphaned upload may remain. Check the Vault before retrying.");
+          throw error;
+        } else {
+          throw new Error("Document record could not be verified. Check the Vault before retrying.");
+        }
+      }
+      if (!asset?.id || asset.folder_id !== folder_id || asset.brand_id !== brand_id ||
+          asset.storage_path !== storagePath || asset.approved_for_ai || asset.approved_for_marketing) {
+        throw new Error("Upload completed, but the persisted document metadata did not match its destination. Check the Vault before retrying.");
+      }
+      return jsonResult({ ok: true, asset, folder, size_bytes: bytes.length });
+    }
+  );
 
   /* --------------------------------------
      UPDATE CONTENT
