@@ -48,7 +48,7 @@
     #itchDeskNav[hidden],
     #tumblrDeskNav[hidden],
     #artstationDeskNav[hidden],
-    #workshopInventoryNav[hidden]{display:none!important}
+    #workshopInventoryNav[hidden],#workbenchTimerNav[hidden]{display:none!important}
     #metaAdsNav,
     #itchDeskNav,
     #tumblrDeskNav,
@@ -418,6 +418,8 @@
           <span>Artisan’s Ledger</span>
         </a>
 
+        <a id="workbenchTimerNav" href="./workbench-timer.html" class="nav-button workshop-shortcut" hidden style="text-decoration:none"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span><span>Workbench Timer</span></a>
+
         <a id="artstationDeskNav" href="./artstation-desk.html"
            class="nav-button artstation-shortcut" hidden
            style="text-decoration:none">
@@ -706,7 +708,7 @@
               <strong>Workshop Inventory</strong>
               <p>Manage handmade products, customer orders, the production queue, materials, and purchased merchandise.</p>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="lace-studio-open" href="./artisans-ledger.html">Open Artisan’s Ledger ↗</a><a class="lace-studio-open" href="./workshop-inventory.html">Workshop Inventory ↗</a></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="lace-studio-open" href="./artisans-ledger.html">Open Artisan’s Ledger ↗</a><a class="lace-studio-open" href="./workshop-inventory.html">Workshop Inventory ↗</a><a class="lace-studio-open" href="./workbench-timer.html">Workbench Timer ↗</a></div>
           </section>
 
           <!-- LACE & LEATHER ARTSTATION SHORTCUT -->
@@ -2111,7 +2113,7 @@
       let selected=null;
       try{selected=window.localStorage.getItem("blackStagMarketingStudio.activeBrand")}catch{}
       const active=selected===brandId;
-      const ids=["itchDeskNav","workshopInventoryNav","ownerDeskMobileCard","itchDeskMobileCard","workshopInventoryMobileCard"];
+      const ids=["itchDeskNav","workshopInventoryNav","workbenchTimerNav","ownerDeskMobileCard","itchDeskMobileCard","workshopInventoryMobileCard"];
       // Temporarily hide these desks from both desktop and mobile navigation.
       for(const id of ["tumblrDeskNav","artstationDeskNav","tumblrDeskMobileCard","artstationDeskMobileCard"]){
         const el=document.getElementById(id);
