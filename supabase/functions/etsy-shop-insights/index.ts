@@ -215,6 +215,64 @@ async function importWorkshop(db:ReturnType<typeof admin>,get:(path:string)=>Pro
   }
   return {inserted,existing,skipped};
 }
+// Financial bookkeeping uses only private, signed Etsy payment-account events.
+// Do not copy buyer information, balances, or payment credentials into this ledger.
+async function syncFinancialMonth(db:ReturnType<typeof admin>,get:(path:string)=>Promise<any>,shopId:string,month:Date){
+  const start=Math.floor(month.getTime()/1000);
+  const end=Math.floor(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,1)/1000)-1;
+  const through=Math.min(end,Math.floor(Date.now()/1000));
+  if(through<start)throw Error("financial_month_not_started");
+  const rows:any[]=[];const ids=new Set<string>();let expected:number|null=null;
+  for(let offset=0;offset<1000;offset+=100){
+    const result=await get("/shops/"+shopId+"/payment-account/ledger-entries?min_created="+start+"&max_created="+through+"&limit=100&offset="+offset);
+    if(!Array.isArray(result.results)||!Number.isSafeInteger(result.count)||result.count<0)throw Error("financial_invalid_response");
+    if(expected!==null&&expected!==result.count)throw Error("financial_page_count_changed");
+    expected=result.count;
+    for(const x of result.results){
+      const id=String(x.entry_id??"");
+      const type=String(x.ledger_type??"");
+      const reference=String(x.reference_type??"");
+      const timestamp=Number(x.created_timestamp??x.create_date);
+      if(!/^\d{1,20}$/.test(id)||ids.has(id)||!type||type.length>100||reference.length>100||
+        !Number.isSafeInteger(x.amount)||Math.abs(x.amount)>999999999999||
+        !/^[A-Z]{3}$/.test(String(x.currency??""))||!Number.isSafeInteger(timestamp)||timestamp<start||timestamp>through){
+        throw Error("financial_invalid_entry");
+      }
+      ids.add(id);
+      rows.push({brand_id:BRAND,entry_id:id,posted_at:new Date(timestamp*1000).toISOString(),ledger_type:type,
+        amount_minor:x.amount,currency:x.currency,reference_type:reference,imported_at:new Date().toISOString()});
+    }
+    if(rows.length===expected)break;
+    if(!result.results.length||rows.length>expected)throw Error("financial_incomplete_page");
+  }
+  if(expected===null||rows.length!==expected)throw Error("financial_incomplete_month");
+  for(let i=0;i<rows.length;i+=100){
+    const {error}=await db.from("artisan_etsy_ledger_entries").upsert(rows.slice(i,i+100),{onConflict:"brand_id,entry_id"});
+    if(error)throw Error("financial_entry_storage_failed");
+  }
+  const {error}=await db.from("artisan_etsy_ledger_sync").upsert({
+    brand_id:BRAND,month_start:month.toISOString().slice(0,10),covered_through:new Date(through*1000).toISOString(),
+    entry_count:rows.length,synced_at:new Date().toISOString()
+  },{onConflict:"brand_id,month_start"});
+  if(error)throw Error("financial_coverage_storage_failed");
+}
+async function syncEtsyFinancialLedger(db:ReturnType<typeof admin>,get:(path:string)=>Promise<any>,shopId:string){
+  const now=new Date(),current=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  const prior=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1));
+  // Refresh the current month; then finish at most one incomplete historical month.
+  await syncFinancialMonth(db,get,shopId,current);
+  const {data,error}=await db.from("artisan_etsy_ledger_sync").select("month_start,covered_through").eq("brand_id",BRAND).gte("month_start",new Date(Date.UTC(now.getUTCFullYear()-1,11,1)).toISOString().slice(0,10));
+  if(error)throw Error("financial_coverage_unavailable");
+  const coverage=new Map((data||[]).map((x:any)=>[x.month_start,new Date(x.covered_through).getTime()]));
+  const months=[prior];
+  for(let m=0;m<now.getUTCMonth();m++)months.push(new Date(Date.UTC(now.getUTCFullYear(),m,1)));
+  const incomplete=months.find(month=>{
+    const end=Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,1)-1000;
+    return (coverage.get(month.toISOString().slice(0,10))??0)<end;
+  });
+  if(incomplete)await syncFinancialMonth(db,get,shopId,incomplete);
+}
+
 async function sync(salesOnly=false){
   const db=admin(),cfg=credentials();
   const connection=await loadConnection(db);
@@ -319,6 +377,9 @@ async function sync(salesOnly=false){
     warnings.push("Sales could not be refreshed ("+reason+").");
     if(salesOnly)throw Error(reason);
   }
+  // A bookkeeping API failure must never stop the existing production-order sync.
+  try{await syncEtsyFinancialLedger(db,get,shopId);}
+  catch{warnings.push("Etsy financial ledger could not be fully refreshed. Check tax ledger coverage.");console.error("Etsy financial ledger sync incomplete");}
   if(!successes)throw Error("etsy_data_unavailable");
   const payload={
     brand_id:BRAND,shop_id:shopId,shop_name:connection.shop_name,
