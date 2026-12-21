@@ -68,7 +68,7 @@ footer{font-size:12px;color:var(--muted);padding:0 0 24px}
 @media print{@page{margin:14mm}body{background:white!important;color:#222!important;font:11pt/1.35 system-ui,sans-serif}.wrap{max-width:none;padding:0}.topbar,.no-print,#status,#expenseEditor,.expense-actions,.screen-only,footer{display:none!important}main{padding:0}.panel,.stat{background:white!important;color:#222!important;border:1px solid #bbb;box-shadow:none;padding:10px;border-radius:0}.tax-stats{grid-template-columns:repeat(3,1fr);gap:8px}.tax-stats .stat:first-child{grid-column:auto}.stat strong,.stat span,.eyebrow,.muted,.report-note,.receipt-ref,.report-flag,.report-table th{color:#222!important}.report-flag{background:white!important;border-left:2px solid #666}.print-only{display:block}.table-wrap{overflow:visible}.report-table{min-width:0!important;font-size:10pt}.report-table th,.report-table td{border-bottom:1px solid #ccc;padding:5px;white-space:normal}.report-table tr,.stat{break-inside:avoid}thead{display:table-header-group}.screen-title{display:none!important}}
 </style></head>
 <body><header class="topbar"><div class="wrap top-inner"><span class="brand">✦ Lace &amp; Leather Arcane · Finances</span><nav aria-label="Operations"><a href="./">Studio</a><a href="./artisans-ledger.html">Artisan’s Ledger</a><a href="./workshop-inventory.html">Materials &amp; inventory</a></nav></div></header>
-<main class="wrap"><div class="screen-title"><span class="eyebrow">Private bookkeeping</span><h1>The Artisan’s <em>Tax Ledger</em></h1><p class="intro">Track actual business purchases and connected Etsy payment activity, and print a year-end report for your accountant.</p></div>
+<main class="wrap"><div class="screen-title"><span class="eyebrow">Private bookkeeping</span><h1>The Artisan’s <em>Tax Ledger</em></h1><p class="intro">Track actual business purchases and connected Etsy and website payment activity, and print a year-end report for your accountant.</p></div>
 <div id="status" class="status" role="status" aria-live="polite">Verifying your Studio session…</div>
 <div id="workspace" hidden>
 <div class="topline no-print"><button class="btn" type="button" id="newExpense">+ Add expense</button><button class="btn alt" type="button" id="refresh">Refresh</button></div>
@@ -78,13 +78,14 @@ footer{font-size:12px;color:var(--muted);padding:0 0 24px}
 <div class="form-actions"><button class="btn" type="submit">Save expense</button></div></form></section>
 <section class="panel" id="report"><div class="topline no-print"><div><label for="year">Tax year</label><select id="year"></select></div><div class="expense-actions"><button class="btn alt" id="print" type="button">Print financial report</button></div></div>
 <div class="report-title"><span class="eyebrow">Lace &amp; Leather Arcane</span><h2 id="reportHeading">Recorded expenses</h2><p class="report-note" id="reportAsOf"></p></div>
-<p class="report-flag">Etsy payment-account entries and recorded expenses are shown separately. Other sales channels, inventory adjustments, depreciation and tax reserves are not yet included. Your accountant should review classifications and avoid counting an Etsy charge twice.</p>
+<p class="report-flag">Etsy payment-account activity, website checkout records and recorded expenses are shown separately. Other sales channels, inventory adjustments, depreciation and tax reserves are not yet included. Your accountant should review classifications and avoid counting an Etsy charge twice.</p>
 <section id="etsyReport" class="report-summary"><div class="topline"><div><span class="eyebrow">Connected marketplace</span><h3>Etsy payment account</h3></div><button class="btn alt no-print" type="button" id="exportEtsy" disabled>Export Etsy CSV</button></div><p class="report-note" id="etsyCoverage" role="status">Checking financial sync coverage…</p>
 <div id="etsyNumbers" hidden><div class="stats tax-stats"><div class="stat"><span>Gross buyer payments</span><strong id="etsyGross">—</strong></div><div class="stat"><span>Marketplace buyer tax</span><strong id="etsyTax">—</strong></div><div class="stat"><span>Identified platform charges, net</span><strong id="etsyFees">—</strong></div></div>
 <p class="report-note" id="etsyReview"></p><div class="table-wrap"><table class="report-table"><thead><tr><th>Etsy transaction type</th><th>Accounting treatment for review</th><th class="money">Entries</th><th class="money">Signed amount</th></tr></thead><tbody id="etsyTypes"></tbody></table></div>
 <p class="report-note">Positive amounts credit the Etsy payment account; negatives debit it. Transfers and payouts are listed but excluded from revenue and fees. Refund-related or unrecognized entries require accountant review. Dates use Etsy posting times (UTC); reconcile year-end boundaries and monthly statements.</p>
 <details class="no-print"><summary>View imported Etsy ledger entries</summary><div class="table-wrap"><table class="report-table"><thead><tr><th>Posted date (UTC)</th><th>Entry ID</th><th>Type</th><th class="money">Signed amount</th></tr></thead><tbody id="etsyDetail"></tbody></table></div></details>
 </div></section>
+<section id="websiteReport" class="report-summary"><div class="topline"><h3>L&amp;L website checkout</h3><button class="btn alt no-print" id="exportWebsite" disabled type="button">Export website CSV</button></div><p class="report-note" id="websiteCoverage" role="status">Checking website records…</p><div id="websiteNumbers" hidden><div class="stats tax-stats"><div class="stat"><span>Recorded paid orders (excluding tests)</span><strong id="websiteGross">—</strong></div><div class="stat"><span>Excluded checkout tests</span><strong id="websiteTests">—</strong></div><div class="stat"><span>Legacy payments — review separately</span><strong id="websiteLegacy">—</strong></div></div><p class="report-note" id="websiteReview"></p><p class="report-note">These are order totals from the checkout database, not reconciled processor receipts. Processor fees, refunds and sales-tax breakdown are not available in this source. Do not combine legacy entries with other channels until reconciled. Payment dates are UTC.</p><div class="table-wrap"><table class="report-table"><thead><tr><th>Payment date</th><th>Order reference</th><th>Source / method</th><th>Review status</th><th class="money">Recorded total</th><th class="no-print">Actions</th></tr></thead><tbody id="websiteRows"></tbody></table></div></div></section>
 <div class="report-title"><h3>Recorded manual expenses</h3><p class="report-note">Categories are for accountant review, not a determination of deductibility.</p></div>
 <div class="stats tax-stats" aria-label="Expense totals"><div class="stat"><span>Total recorded payments</span><strong id="total">—</strong></div><div class="stat"><span>Expense entries</span><strong id="count">—</strong></div><div class="stat"><span>Missing receipt reference</span><strong id="missing">—</strong></div></div>
 <div class="report-summary"><h3>Payments by category</h3><div class="table-wrap"><table class="report-table"><thead><tr><th>Category</th><th class="money">Recorded amount</th></tr></thead><tbody id="categoryRows"></tbody></table></div></div>
@@ -114,7 +115,7 @@ Object.entries(CATS).forEach(([value,text])=>{const o=el("option",text);o.value=
 const currentYear=new Date().getFullYear();
 for(let year=currentYear+1;year>=currentYear-30;year--){const o=el("option",String(year));o.value=String(year);$("year").append(o);}
 $("year").value=String(currentYear);
-function setControls(disabled){document.querySelectorAll("#workspace button,#workspace input,#workspace select,#workspace textarea").forEach(x=>x.disabled=disabled);if(!disabled)$("exportEtsy").disabled=!etsyRows.length;}
+function setControls(disabled){document.querySelectorAll("#workspace button,#workspace input,#workspace select,#workspace textarea").forEach(x=>x.disabled=disabled);if(!disabled){$("exportEtsy").disabled=!etsyRows.length;$("exportWebsite").disabled=!websiteRows.length;}}
 const ETSY_FEES=new Set(["listing","renew_sold_auto","auto_renew_expired","transaction","shipping_transaction","payment_processing_fee","offsite_ads_fee","prolist","tier_2_subscription","etsy_plus_credit"]);
 const ETSY_TAX=new Set(["sales_tax","vat_tax_ep"]);
 const ETSY_TRANSFER=new Set(["disburse2","billing_payment"]);
@@ -145,9 +146,68 @@ async function loadEtsy(year){
 }
 $("exportEtsy").addEventListener("click",()=>{if(!sessionValid||busy||!etsyRows.length||loadedYear!==Number($("year").value))return;const escape=value=>'"'+String(value??"").replace(/"/g,'""').replace(/^[=+@-]/,m=>"'"+m)+'"';const csv=["entry_id,posted_at_utc,type,currency,amount_minor,classification",...etsyRows.map(e=>[e.entry_id,e.posted_at,e.ledger_type,e.currency,e.amount_minor,classifyEtsy(e.ledger_type)].map((v,i)=>i===4?String(Number(v)):escape(v)).join(","))].join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="LLA_Etsy_Ledger_"+loadedYear+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 
-function hideData(){clearEtsy("Sign in to see Etsy financial data.");$("workspace").hidden=true;$("expenseRows").replaceChildren();$("categoryRows").replaceChildren();$("archiveList").replaceChildren();$("total").textContent="—";$("count").textContent="—";$("missing").textContent="—";rows=[];loadedYear=null;editing=null;draftId=null;$("expenseForm").reset();$("expenseEditor").hidden=true;}
-async function load(){const year=Number($("year").value);if(!Number.isInteger(year))throw Error("Choose a valid year.");const result=[];for(let offset=0;;offset+=500){const {data,error}=await db.from("artisan_expenses").select("id,expense_date,category,vendor,description,amount,receipt_reference,notes,active,updated_at").eq("brand_id",BRAND).gte("expense_date",year+"-01-01").lt("expense_date",(year+1)+"-01-01").order("expense_date",{ascending:false}).order("id").range(offset,offset+499);if(error)throw error;result.push(...data);if(data.length<500)break;}if(!sessionValid)return;rows=result;loadedYear=year;render();await loadEtsy(year);}
-function render(){const active=rows.filter(x=>x.active);const {total,missing,categories}=aggregate(active);$("reportHeading").textContent=loadedYear+" financial ledger";$("reportAsOf").textContent="Prepared "+localDate()+" · USD · Etsy plus recorded expenses";$("total").textContent=money(total);$("count").textContent=String(active.length);$("missing").textContent=String(missing);
+
+let websiteRows=[],websiteRequest=0;
+function clearWebsite(message){websiteRequest++;websiteRows=[];$("websiteNumbers").hidden=true;$("websiteCoverage").textContent=message;$("websiteRows").replaceChildren();$("exportWebsite").disabled=true;}
+function websiteCents(v){const s=String(v);if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(s))throw Error("Invalid order amount.");const [w,f=""]=s.split(".");return Number(w)*100+Number(f.padEnd(2,"0"));}
+function summarizeWebsite(orders,reviews,year){
+  const byId=new Map(reviews.map(r=>[r.website_order_id,r.treatment])),seen=new Set(),result=[];
+  let gross=0,tests=0,legacy=0,review=0,missingDate=0,nonUSD=0;
+  for(const o of orders){
+    if(seen.has(o.id))throw Error("Duplicate website order in source.");seen.add(o.id);
+    if(o.paid!==true&&o.status!=="paid"&&!o.paid_at)continue;
+    const paidDate=o.paid_at?new Date(o.paid_at):null;
+    if(!paidDate||!Number.isFinite(paidDate.getTime())){missingDate++;continue;}
+    if(paidDate.getUTCFullYear()!==year)continue;
+    const amount=websiteCents(o.total),treatment=byId.get(o.id);let kind;
+    if(o.source==="website"&&treatment==="checkout_test")kind="Excluded checkout test";
+    else if(o.paid!==true||o.status!=="paid")kind="Payment status mismatch — review";
+    else if(o.source==="legacy_sheet")kind="Legacy payment — review separately";
+    else if(o.source!=="website"||!o.payment_provider_capture_id)kind="Unverified paid order — review";
+    else kind="Recorded paid website order";
+    if(o.currency!=="USD"){nonUSD++;kind+=" (non-USD)";}
+    else if(kind==="Excluded checkout test")tests+=amount;
+    else if(kind==="Legacy payment — review separately")legacy+=amount;
+    else if(kind==="Recorded paid website order")gross+=amount;
+    else review++;
+    result.push({...o,kind,amount,treatment});
+  }
+  if(![gross,tests,legacy].every(Number.isSafeInteger))throw Error("Website totals exceed supported range.");
+  return {rows:result,gross,tests,legacy,review,missingDate,nonUSD};
+}
+async function loadWebsite(year){
+  const request=++websiteRequest;
+  try {
+    const orders=[],reviews=[];
+    for(let offset=0;;offset+=500){const {data,error}=await db.from("lace_leather_orders").select("id,order_id,source,status,paid,paid_at,total,currency,payment_method,payment_provider,payment_provider_capture_id").eq("brand_id",BRAND).order("id").range(offset,offset+499);if(error)throw error;orders.push(...data);if(data.length<500)break;}
+    for(let offset=0;;offset+=500){const {data,error}=await db.from("artisan_website_tax_review").select("website_order_id,treatment").eq("brand_id",BRAND).order("website_order_id").range(offset,offset+499);if(error)throw error;reviews.push(...data);if(data.length<500)break;}
+    if(!sessionValid||loadedYear!==year||websiteRequest!==request)return;
+    const x=summarizeWebsite(orders,reviews,year);websiteRows=x.rows;
+    $("websiteCoverage").textContent="Live checkout database · refreshed "+new Date().toLocaleTimeString()+" · "+x.rows.filter(o=>o.source==="website").length+" website payment records, "+x.rows.filter(o=>o.source==="legacy_sheet").length+" historical payment records. Refreshes every minute while this report is open.";
+    $("websiteGross").textContent=money(x.gross);$("websiteTests").textContent=money(x.tests);$("websiteLegacy").textContent=money(x.legacy);
+    $("websiteReview").textContent=(x.review?x.review+" unmatched or inconsistent payments require review. ":"")+(x.missingDate?x.missingDate+" paid records across all years have missing dates; not counted. ":"")+(x.nonUSD?x.nonUSD+" non-USD entries excluded from dollar totals. ":"")+"Unpaid orders are excluded. Checkout-test flags affect this report only.";
+    const body=$("websiteRows");body.replaceChildren();
+    for(const o of x.rows.sort((a,b)=>String(b.paid_at).localeCompare(String(a.paid_at))||a.order_id.localeCompare(b.order_id))){
+      const tr=el("tr");appendCell(tr,String(o.paid_at).slice(0,10));appendCell(tr,o.order_id);appendCell(tr,(o.source==="website"?"Website":"Legacy")+" / "+(o.payment_method||o.payment_provider||"Unknown"));appendCell(tr,o.kind);appendCell(tr,o.currency==="USD"?money(o.amount):String(o.total)+" "+o.currency,"money");
+      const actions=appendCell(tr,undefined,"no-print");if(o.source==="website")actions.append(btn(o.treatment==="checkout_test"?"Restore":"Mark test",()=>markWebsiteTest(o)));
+      body.append(tr);
+    }
+    if(!x.rows.length){const tr=el("tr");const td=appendCell(tr,"No dated payment records for this year.");td.colSpan=6;body.append(tr);}
+    $("websiteNumbers").hidden=false;$("exportWebsite").disabled=!x.rows.length;
+  }catch{if(sessionValid&&loadedYear===year&&websiteRequest===request)clearWebsite("Website data could not load. Do not treat missing data as zero.");}
+}
+function markWebsiteTest(o){
+  if(busy||!sessionValid||o.source!=="website")return;
+  const restore=o.treatment==="checkout_test";
+  if(!confirm(restore?"Restore this checkout record to the report?":"Exclude this checkout test from reported website sales? The source order remains unchanged."))return;
+  perform(async()=>{const {error}=await db.from("artisan_website_tax_review").upsert({brand_id:BRAND,website_order_id:o.id,treatment:restore?"include":"checkout_test",reviewed_at:new Date().toISOString()},{onConflict:"brand_id,website_order_id"});if(error)throw error;await loadWebsite(loadedYear);},"Website reporting classification updated.");
+}
+$("exportWebsite").addEventListener("click",()=>{if(!sessionValid||busy||!websiteRows.length||loadedYear!==Number($("year").value))return;const escape=value=>'"'+String(value??"").replace(/"/g,'""').replace(/^[=+@-]/,m=>"'"+m)+'"';const csv=["order_reference,paid_at_utc,source,payment_method,currency,recorded_total,report_treatment",...websiteRows.map(o=>[o.order_id,o.paid_at,o.source,o.payment_method||o.payment_provider,o.currency,o.total,o.kind].map(escape).join(","))].join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="LLA_Website_Ledger_"+loadedYear+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+setInterval(()=>{if(sessionValid&&!busy&&!document.hidden&&loadedYear===Number($("year").value))loadWebsite(loadedYear);},60000);
+
+function hideData(){clearWebsite("Sign in to see website payment records.");clearEtsy("Sign in to see Etsy financial data.");$("workspace").hidden=true;$("expenseRows").replaceChildren();$("categoryRows").replaceChildren();$("archiveList").replaceChildren();$("total").textContent="—";$("count").textContent="—";$("missing").textContent="—";rows=[];loadedYear=null;editing=null;draftId=null;$("expenseForm").reset();$("expenseEditor").hidden=true;}
+async function load(){const year=Number($("year").value);if(!Number.isInteger(year))throw Error("Choose a valid year.");const result=[];for(let offset=0;;offset+=500){const {data,error}=await db.from("artisan_expenses").select("id,expense_date,category,vendor,description,amount,receipt_reference,notes,active,updated_at").eq("brand_id",BRAND).gte("expense_date",year+"-01-01").lt("expense_date",(year+1)+"-01-01").order("expense_date",{ascending:false}).order("id").range(offset,offset+499);if(error)throw error;result.push(...data);if(data.length<500)break;}if(!sessionValid)return;rows=result;loadedYear=year;clearWebsite("Checking website records…");render();await Promise.all([loadEtsy(year),loadWebsite(year)]);}
+function render(){const active=rows.filter(x=>x.active);const {total,missing,categories}=aggregate(active);$("reportHeading").textContent=loadedYear+" financial ledger";$("reportAsOf").textContent="Prepared "+localDate()+" · USD · Etsy, website and recorded expenses";$("total").textContent=money(total);$("count").textContent=String(active.length);$("missing").textContent=String(missing);
 const cat=$("categoryRows");cat.replaceChildren();for(const [key,cents] of [...categories].sort((a,b)=>b[1]-a[1])){const row=el("tr");appendCell(row,CATS[key]||key);appendCell(row,money(cents),"money");cat.append(row);}if(!categories.size){const row=el("tr");const td=appendCell(row,"No expenses recorded for this year.");td.colSpan=2;cat.append(row);}
 const tbody=$("expenseRows");tbody.replaceChildren();for(const item of active){const row=el("tr");appendCell(row,item.expense_date);const cell=appendCell(row,item.vendor);cell.append(el("div",item.description,"muted"));if(item.notes)cell.append(el("div",item.notes,"receipt-ref"));appendCell(row,CATS[item.category]||item.category);appendCell(row,money(toCents(item.amount)),"money");appendCell(row,item.receipt_reference||"Not recorded","receipt-ref");const actions=appendCell(row,undefined,"no-print");actions.append(btn("Edit",()=>edit(item)),btn("Archive",()=>toggle(item,false)));tbody.append(row);}if(!active.length){const row=el("tr");const td=appendCell(row,"No active expense entries.");td.colSpan=6;tbody.append(row);}
 const archived=rows.filter(x=>!x.active);$("archivePanel").hidden=!archived.length;$("archiveList").replaceChildren();for(const item of archived){const row=el("div",undefined,"item archived");const detail=el("div");detail.append(el("div",item.vendor+" · "+money(toCents(item.amount)),"item-title"),el("div",item.expense_date+" · "+item.description,"item-meta"));row.append(detail,btn("Restore",()=>toggle(item,true)));$("archiveList").append(row);}
