@@ -1943,6 +1943,86 @@ function buildServer(supabase, authenticatedUser) {
 
 
   /* --------------------------------------
+     ARCHIVE REPLACED LIBRARY-LINK DOCUMENT
+     -------------------------------------- */
+
+  server.registerTool(
+    "archive_link_only_asset",
+    {
+      title: "Archive Replaced Link-Only Asset",
+      description: "Hide one obsolete ChatGPT Library-link document record from the active Asset Vault after verifying that its actual uploaded PDF or document replacement exists in the same brand and folder. Requires explicit owner approval and the exact old and replacement asset IDs. Reversible metadata-only archive; never deletes files, external links, or storage objects.",
+      inputSchema: {
+        brand_id: z.string().uuid(),
+        asset_id: z.string().uuid(),
+        replacement_asset_id: z.string().uuid(),
+        confirmed: z.literal(true).describe("Owner explicitly approved archiving this exact link-only record.")
+      },
+      securitySchemes: [{ type: "oauth2", scopes: [] }],
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false
+      },
+      _meta: {
+        "openai/toolInvocation/invoking": "Archiving replaced link-only record…",
+        "openai/toolInvocation/invoked": "Link-only archive request finished"
+      }
+    },
+    async ({ brand_id, asset_id, replacement_asset_id, confirmed }) => {
+      if (!authenticatedUser?.id) throw new Error("The signed-in Studio user could not be resolved.");
+      if (confirmed !== true) throw new Error("Explicit owner confirmation is required.");
+      if (asset_id === replacement_asset_id) throw new Error("The old and replacement asset IDs must differ.");
+      const brand = await select("brands", supabase.from("brands")
+        .select("id").eq("id", brand_id).eq("active", true).single());
+      if (!brand?.id) throw new Error("Brand not found.");
+
+      const fields = "id,brand_id,folder_id,name,asset_type,mime_type,storage_bucket,storage_path,external_url,active";
+      const old = await select("assets", supabase.from("assets")
+        .select(fields).eq("id", asset_id).eq("brand_id", brand_id).single());
+      if (!old?.id || old.asset_type !== "document" || old.storage_bucket !== null ||
+          old.storage_path !== null || typeof old.external_url !== "string") {
+        throw new Error("Only a link-only document with no storage object may be archived.");
+      }
+      let link;
+      try { link = new URL(old.external_url); } catch { throw new Error("Invalid Library link."); }
+      if (link.origin !== "https://chatgpt.com" || link.pathname !== "/library" ||
+          !/^libfile[_-][a-zA-Z0-9_-]+$/.test(link.searchParams.get("file_id") || "")) {
+        throw new Error("This is not a recognized ChatGPT Library-link placeholder.");
+      }
+
+      const replacement = await select("assets", supabase.from("assets")
+        .select(fields).eq("id", replacement_asset_id).eq("brand_id", brand_id).eq("active", true).single());
+      if (!replacement?.id || replacement.asset_type !== "document" ||
+          replacement.folder_id !== old.folder_id || replacement.name !== old.name ||
+          !old.mime_type || replacement.mime_type !== old.mime_type ||
+          replacement.storage_bucket !== "brand-assets" || !replacement.storage_path ||
+          replacement.external_url !== null) {
+        throw new Error("A matching active, directly stored replacement in the same brand and folder is required.");
+      }
+      // Ensure the signed-in user can access the recorded storage object.
+      const { data: signed, error: storageError } = await supabase.storage
+        .from(replacement.storage_bucket).createSignedUrl(replacement.storage_path, 60);
+      if (storageError || !signed?.signedUrl) throw new Error("The replacement storage object could not be verified.");
+      // Never return or log the temporary signed link.
+      if (!old.active) return jsonResult({ ok: true, already_archived: true, asset_id, replacement_asset_id });
+
+      // Guard the exact original metadata again at write time; archive only, no deletion.
+      let update = supabase.from("assets").update({ active: false })
+        .eq("id", asset_id).eq("brand_id", brand_id).eq("active", true)
+        .eq("asset_type", "document").eq("name", old.name).eq("mime_type", old.mime_type)
+        .eq("external_url", old.external_url).is("storage_bucket", null).is("storage_path", null);
+      update = old.folder_id === null ? update.is("folder_id", null) : update.eq("folder_id", old.folder_id);
+      const { data: archived, error } = await update.select("id,brand_id,folder_id,name,active").maybeSingle();
+      if (error) throw new Error("Archive failed or could not be verified: " + error.message);
+      if (!archived?.id || archived.active !== false) {
+        throw new Error("Original record changed or could not be archived. Check the Vault before retrying.");
+      }
+      return jsonResult({ ok: true, archived, replacement_asset_id });
+    }
+  );
+
+  /* --------------------------------------
      GET ASSET IMAGE
      -------------------------------------- */
 
